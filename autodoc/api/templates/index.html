@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoDoc - AI Documentation Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-tertiary: #21262d;
+            --border: #30363d;
+            --text: #e6edf3;
+            --text-muted: #8b949e;
+            --accent: #58a6ff;
+            --accent-hover: #79b8ff;
+            --success: #3fb950;
+            --warning: #d29922;
+            --error: #f85149;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+        /* Chat bubbles */
+        .message {
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .typing-indicator {
+            display: inline-flex;
+            gap: 3px;
+        }
+
+        .typing-indicator span {
+            width: 6px;
+            height: 6px;
+            background: var(--text-muted);
+            border-radius: 50%;
+            animation: typing 1.4s infinite ease-in-out;
+        }
+
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes typing {
+            0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+            30% { transform: translateY(-4px); opacity: 1; }
+        }
+
+        /* Source cards */
+        .source-card {
+            transition: all 0.15s ease;
+        }
+
+        .source-card:hover {
+            border-color: var(--accent);
+            background: rgba(88, 166, 255, 0.05);
+        }
+
+        /* Sidebar */
+        .sidebar {
+            transform: translateX(-100%);
+            transition: transform 0.25s ease;
+        }
+
+        .sidebar.open {
+            transform: translateX(0);
+        }
+
+        @media (min-width: 1024px) {
+            .sidebar {
+                transform: translateX(0);
+            }
+        }
+
+        /* Overlay */
+        .sidebar-overlay {
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.25s ease;
+        }
+
+        .sidebar-overlay.open {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        /* Code blocks */
+        pre {
+            background: var(--bg) !important;
+            border: 1px solid var(--border);
+        }
+
+        code {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Markdown styling */
+        .prose {
+            color: var(--text);
+        }
+
+        .prose h1, .prose h2, .prose h3 { color: var(--text); }
+        .prose strong { color: var(--text); }
+        .prose a { color: var(--accent); }
+        .prose code { background: var(--bg-tertiary); padding: 0.125rem 0.375rem; border-radius: 4px; }
+        .prose pre code { background: transparent; padding: 0; }
+        .prose blockquote { border-left: 3px solid var(--accent); color: var(--text-muted); }
+        .prose ul, .prose ol { color: var(--text); }
+        .prose hr { border-color: var(--border); }
+
+        /* Input area */
+        #message-input {
+            resize: none;
+            min-height: 60px;
+            max-height: 200px;
+        }
+
+        /* Status badge */
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--text-muted);
+        }
+
+        .status-dot.connected { background: var(--success); }
+        .status-dot.connecting { background: var(--warning); animation: pulse 1.5s infinite; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Focus styles */
+        button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        /* Reduced motion */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+<body class="flex h-screen">
+    <!-- Mobile Sidebar Overlay -->
+    <div id="sidebar-overlay" class="sidebar-overlay fixed inset-0 bg-black/50 z-40 lg:hidden" aria-hidden="true"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar fixed lg:relative inset-y-0 left-0 z-50 w-80 bg-[var(--bg-secondary)] border-r border-[var(--border)] flex flex-col lg:z-auto">
+        <!-- Sidebar Header -->
+        <div class="flex items-center justify-between p-4 border-b border-[var(--border)]">
+            <h1 class="text-xl font-semibold flex items-center gap-2">
+                <svg class="w-6 h-6 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                </svg>
+                AutoDoc
+            </h1>
+            <button id="sidebar-close" class="lg:hidden p-2 rounded hover:bg-[var(--bg-tertiary)]" aria-label="Close sidebar">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Navigation -->
+        <nav class="flex-1 p-4 space-y-1 overflow-y-auto" role="navigation" aria-label="Main navigation">
+            <button data-tab="chat" class="tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors hover:bg-[var(--bg-tertiary)] bg-[var(--bg-tertiary)]" aria-current="page">
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                </svg>
+                <span>Chat</span>
+            </button>
+            <button data-tab="index" class="tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors hover:bg-[var(--bg-tertiary)]">
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+                </svg>
+                <span>Index</span>
+            </button>
+            <button data-tab="settings" class="tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors hover:bg-[var(--bg-tertiary)]">
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+                <span>Settings</span>
+            </button>
+        </nav>
+
+        <!-- Stats Panel -->
+        <div class="p-4 border-t border-[var(--border)]">
+            <h2 class="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wider mb-3">Status</h2>
+            <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-[var(--text-muted)]">Indexed Chunks</span>
+                    <span id="stat-chunks" class="font-mono font-medium">—</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-[var(--text-muted)]">Embedding Dim</span>
+                    <span id="stat-dim" class="font-mono font-medium">—</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-[var(--text-muted)]">Model</span>
+                    <span id="stat-model" class="font-mono font-medium">—</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-[var(--text-muted)]">API Status</span>
+                    <span class="flex items-center gap-2">
+                        <span id="status-dot" class="status-dot connecting"></span>
+                        <span id="stat-status" class="text-sm font-medium text-[var(--text-muted)]">Connecting...</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col overflow-hidden lg:ml-0">
+        <!-- Top Bar -->
+        <header class="flex items-center justify-between p-4 border-b border-[var(--border)] bg-[var(--bg-secondary)] lg:hidden">
+            <button id="sidebar-open" class="p-2 rounded hover:bg-[var(--bg-tertiary)]" aria-label="Open sidebar">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+            </button>
+            <h1 class="text-lg font-semibold">AutoDoc</h1>
+            <div class="w-10"></div>
+        </header>
+
+        <!-- Tab Panels -->
+        <div class="flex-1 flex flex-col overflow-hidden">
+            <!-- Chat Tab -->
+            <div id="tab-chat" class="tab-panel flex flex-col flex-1 overflow-hidden">
+                <!-- Messages Area -->
+                <div id="messages" class="flex-1 overflow-y-auto p-6 space-y-6" role="log" aria-live="polite" aria-label="Chat messages">
+                    <!-- Welcome Message -->
+                    <div class="message max-w-3xl mx-auto text-center text-[var(--text-muted)]">
+                        <svg class="w-16 h-16 mx-auto mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                        </svg>
+                        <h2 class="text-xl font-medium mb-2">Welcome to AutoDoc</h2>
+                        <p class="max-w-md mx-auto mb-6">Ask me anything about your codebase. I'll retrieve relevant code and generate answers with citations.</p>
+                        <div class="flex flex-wrap justify-center gap-2 text-sm">
+                            <button class="suggestion-btn px-3 py-1.5 rounded-full bg-[var(--bg-tertiary)] hover:bg-[var(--border)] transition-colors" data-suggestion="How does the routing system work?">How does routing work?</button>
+                            <button class="suggestion-btn px-3 py-1.5 rounded-full bg-[var(--bg-tertiary)] hover:bg-[var(--border)] transition-colors" data-suggestion="Show me the authentication flow">Auth flow</button>
+                            <button class="suggestion-btn px-3 py-1.5 rounded-full bg-[var(--bg-tertiary)] hover:bg-[var(--border)] transition-colors" data-suggestion="What are the main modules?">Main modules</button>
+                            <button class="suggestion-btn px-3 py-1.5 rounded-full bg-[var(--bg-tertiary)] hover:bg-[var(--border)] transition-colors" data-suggestion="Explain the database models">DB models</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Typing Indicator -->
+                <div id="typing-indicator" class="hidden px-6 pb-4">
+                    <div class="flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-full bg-[var(--accent)] flex items-center justify-center flex-shrink-0">
+                            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                        </div>
+                        <div class="bg-[var(--bg-tertiary)] rounded-2xl rounded-tl-sm px-4 py-3 max-w-3xl">
+                            <div class="typing-indicator">
+                                <span></span><span></span><span></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Input Area -->
+                <div class="p-4 border-t border-[var(--border)] bg-[var(--bg-secondary)]">
+                    <div class="max-w-4xl mx-auto">
+                        <div class="flex items-end gap-3 mb-3">
+                            <select id="filter-language" class="px-3 py-2 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] text-sm focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent min-w-[140px]">
+                                <option value="">All Languages</option>
+                                <option value="python">Python</option>
+                                <option value="javascript">JavaScript</option>
+                                <option value="typescript">TypeScript</option>
+                                <option value="rust">Rust</option>
+                                <option value="go">Go</option>
+                            </select>
+                            <select id="filter-type" class="px-3 py-2 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] text-sm focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent min-w-[140px]">
+                                <option value="">All Types</option>
+                                <option value="function">Function</option>
+                                <option value="class">Class</option>
+                                <option value="method">Method</option>
+                                <option value="module">Module</option>
+                            </select>
+                            <select id="top-k" class="px-3 py-2 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] text-sm focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent min-w-[100px]">
+                                <option value="3">Top 3</option>
+                                <option value="5" selected>Top 5</option>
+                                <option value="10">Top 10</option>
+                            </select>
+                        </div>
+                        <div class="flex items-end gap-3">
+                            <textarea
+                                id="message-input"
+                                placeholder="Ask about your codebase... (Shift+Enter for new line)"
+                                class="flex-1 px-4 py-3 rounded-2xl bg-[var(--bg-tertiary)] border border-[var(--border)] focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent resize-none"
+                                rows="2"
+                                aria-label="Message input"
+                            ></textarea>
+                            <button
+                                id="send-btn"
+                                class="flex-shrink-0 p-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                aria-label="Send message"
+                            >
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                                </svg>
+                            </button>
+                        </div>
+                        <p class="text-xs text-[var(--text-muted)] text-center mt-2">Press Enter to send, Shift+Enter for new line</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Index Tab -->
+            <div id="tab-index" class="tab-panel hidden flex flex-col flex-1 overflow-hidden">
+                <div class="p-6 overflow-y-auto">
+                    <div class="max-w-2xl mx-auto">
+                        <h2 class="text-2xl font-semibold mb-2">Index Codebase</h2>
+                        <p class="text-[var(--text-muted)] mb-6">Add a codebase to the vector store for querying.</p>
+
+                        <div class="space-y-4">
+                            <div>
+                                <label for="index-path" class="block text-sm font-medium mb-2">Codebase Path</label>
+                                <div class="flex gap-2">
+                                    <input
+                                        type="text"
+                                        id="index-path"
+                                        placeholder="/path/to/your/project"
+                                        class="flex-1 px-4 py-3 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent font-mono text-sm"
+                                        value="data/sample_repo/fastapi"
+                                    >
+                                    <button id="browse-btn" class="px-4 py-3 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] hover:bg-[var(--border)] transition-colors font-mono text-sm" disabled title="File picker not available in browser">
+                                        Browse
+                                    </button>
+                                </div>
+                                <p class="text-xs text-[var(--text-muted)] mt-1">Path relative to server working directory</p>
+                            </div>
+
+                            <label class="flex items-center gap-3 cursor-pointer">
+                                <input type="checkbox" id="force-reindex" class="w-4 h-4 rounded border-[var(--border)] bg-[var(--bg-tertiary)] text-[var(--accent)] focus:ring-[var(--accent)]">
+                                <span class="text-sm">Force re-index (clear existing data)</span>
+                            </label>
+
+                            <button
+                                id="index-btn"
+                                class="w-full py-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+                                </svg>
+                                <span>Start Indexing</span>
+                            </button>
+
+                            <div id="index-progress" class="hidden space-y-3">
+                                <div class="flex items-center justify-between text-sm">
+                                    <span>Progress</span>
+                                    <span id="progress-text" class="font-mono">0%</span>
+                                </div>
+                                <div class="h-2 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
+                                    <div id="progress-bar" class="h-full bg-[var(--accent)] transition-all duration-300" style="width: 0%"></div>
+                                </div>
+                                <p id="progress-detail" class="text-sm text-[var(--text-muted)]"></p>
+                            </div>
+
+                            <div id="index-result" class="hidden p-4 rounded-lg border">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <svg id="result-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"></svg>
+                                    <span id="result-title" class="font-medium"></span>
+                                </div>
+                                <p id="result-message" class="text-sm text-[var(--text-muted)]"></p>
+                            </div>
+                        </div>
+
+                        <!-- Quick Sample Repos -->
+                        <div class="mt-10 pt-6 border-t border-[var(--border)]">
+                            <h3 class="text-lg font-medium mb-4">Quick Start: Sample Repositories</h3>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <button class="sample-repo-btn p-4 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] hover:border-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors text-left" data-repo="fastapi">
+                                    <div class="font-medium">FastAPI</div>
+                                    <div class="text-sm text-[var(--text-muted)] mt-1">Modern, fast web framework</div>
+                                </button>
+                                <button class="sample-repo-btn p-4 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] hover:border-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors text-left" data-repo="httpx">
+                                    <div class="font-medium">HTTPX</div>
+                                    <div class="text-sm text-[var(--text-muted)] mt-1">Next-gen HTTP client</div>
+                                </button>
+                                <button class="sample-repo-btn p-4 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] hover:border-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors text-left" data-repo="pydantic">
+                                    <div class="font-medium">Pydantic</div>
+                                    <div class="text-sm text-[var(--text-muted)] mt-1">Data validation using type hints</div>
+                                </button>
+                                <button class="sample-repo-btn p-4 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] hover:border-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors text-left" data-repo="rich">
+                                    <div class="font-medium">Rich</div>
+                                    <div class="text-sm text-[var(--text-muted)] mt-1">Rich text and formatting in terminal</div>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings Tab -->
+            <div id="tab-settings" class="tab-panel hidden flex flex-col flex-1 overflow-hidden">
+                <div class="p-6 overflow-y-auto">
+                    <div class="max-w-2xl mx-auto space-y-8">
+                        <h2 class="text-2xl font-semibold">Settings</h2>
+
+                        <!-- Model Settings -->
+                        <fieldset class="border border-[var(--border)] rounded-lg p-6 space-y-4">
+                            <legend class="text-lg font-medium">Model Configuration</legend>
+                            <p class="text-sm text-[var(--text-muted)]">Max tokens, temperature and top-p are saved in this browser and sent with every question. The model path is read from the server's <code>.env</code> (restart to change it).</p>
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <div>
+                                    <label for="model-path" class="block text-sm font-medium mb-1">Model Path</label>
+                                    <input type="text" id="model-path" class="w-full px-3 py-2 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] text-sm font-mono focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent" value="models/llama-3b-onnx">
+                                </div>
+                                <div>
+                                    <label for="max-tokens" class="block text-sm font-medium mb-1">Max Tokens</label>
+                                    <input type="number" id="max-tokens" class="w-full px-3 py-2 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] text-sm focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent" value="1024" min="64" max="8192" step="64">
+                                </div>
+                                <div>
+                                    <label for="temperature" class="block text-sm font-medium mb-1">Temperature</label>
+                                    <input type="range" id="temperature" class="w-full h-2 bg-[var(--bg-tertiary)] rounded-lg appearance-none accent-[var(--accent)]" min="0" max="1" step="0.1" value="0.3">
+                                    <div class="flex justify-between text-xs text-[var(--text-muted)] mt-1">
+                                        <span>0.0</span>
+                                        <span id="temp-value" class="font-mono">0.3</span>
+                                        <span>1.0</span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label for="top-p" class="block text-sm font-medium mb-1">Top P</label>
+                                    <input type="range" id="top-p" class="w-full h-2 bg-[var(--bg-tertiary)] rounded-lg appearance-none accent-[var(--accent)]" min="0" max="1" step="0.05" value="0.9">
+                                    <div class="flex justify-between text-xs text-[var(--text-muted)] mt-1">
+                                        <span>0.0</span>
+                                        <span id="topp-value" class="font-mono">0.9</span>
+                                        <span>1.0</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <!-- RAG Settings -->
+                        <fieldset class="border border-[var(--border)] rounded-lg p-6 space-y-4">
+                            <legend class="text-lg font-medium">RAG Configuration</legend>
+                            <p class="text-sm text-[var(--text-muted)]">Top K is saved in this browser. Chunk size and overlap are server settings (<code>RAG_CHUNK_SIZE</code>, <code>RAG_CHUNK_OVERLAP</code> in <code>.env</code>; restart and re-index to change them).</p>
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <div>
+                                    <label for="rag-top-k" class="block text-sm font-medium mb-1">Top K Results</label>
+                                    <input type="number" id="rag-top-k" class="w-full px-3 py-2 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] text-sm focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent" value="5" min="1" max="20">
+                                </div>
+                                <div>
+                                    <label for="chunk-size" class="block text-sm font-medium mb-1">Chunk Size</label>
+                                    <input type="number" id="chunk-size" class="w-full px-3 py-2 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] text-sm focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent" value="512" min="128" max="2048" step="64">
+                                </div>
+                                <div>
+                                    <label for="chunk-overlap" class="block text-sm font-medium mb-1">Chunk Overlap</label>
+                                    <input type="number" id="chunk-overlap" class="w-full px-3 py-2 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] text-sm focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent" value="50" min="0" max="200" step="10">
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <!-- NPU Settings -->
+                        <fieldset class="border border-[var(--border)] rounded-lg p-6 space-y-4">
+                            <legend class="text-lg font-medium">NPU Acceleration</legend>
+                            <p class="text-sm text-[var(--text-muted)]">Shows the server's current setting. Change <code>USE_NPU</code> / <code>NPU_PROVIDER</code> in <code>.env</code> and restart.</p>
+                            <div>
+                                <label class="flex items-center gap-3 cursor-pointer">
+                                    <input type="checkbox" id="use-npu" class="w-4 h-4 rounded border-[var(--border)] bg-[var(--bg-tertiary)] text-[var(--accent)] focus:ring-[var(--accent)]">
+                                    <span>Enable NPU acceleration</span>
+                                </label>
+                                <p class="text-sm text-[var(--text-muted)] ml-7 mt-1">Requires compatible hardware (Intel Meteor Lake, AMD XDNA, Qualcomm Snapdragon X, Apple Silicon)</p>
+                            </div>
+                            <div id="npu-provider-group" class="hidden">
+                                <label for="npu-provider" class="block text-sm font-medium mb-1">Provider</label>
+                                <select id="npu-provider" class="w-full sm:w-64 px-3 py-2 rounded-lg bg-[var(--bg-tertiary)] border border-[var(--border)] text-sm focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent">
+                                    <option value="auto">Auto-detect</option>
+                                    <option value="dml">DirectML (Intel/Windows)</option>
+                                    <option value="vitisai">VitisAI (AMD/Linux)</option>
+                                    <option value="qnn">QNN (Qualcomm Snapdragon)</option>
+                                    <option value="coreml">CoreML (Apple Silicon)</option>
+                                </select>
+                            </div>
+                        </fieldset>
+
+                        <!-- Save Button -->
+                        <button id="save-settings" class="w-full sm:w-auto px-6 py-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-medium transition-colors flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                            </svg>
+                            Save Settings
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Sources Modal -->
+    <div id="sources-modal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-labelledby="sources-title">
+        <div class="absolute inset-0 bg-black/50" id="sources-overlay"></div>
+        <div class="relative fixed inset-4 lg:inset-auto lg:top-1/2 lg:left-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2 lg:w-full lg:max-w-3xl lg:max-h-[80vh] bg-[var(--bg-secondary)] border border-[var(--border)] rounded-xl flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between p-4 border-b border-[var(--border)]">
+                <h3 id="sources-title" class="font-medium">Sources</h3>
+                <button id="sources-close" class="p-2 rounded hover:bg-[var(--bg-tertiary)]" aria-label="Close sources">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div id="sources-content" class="flex-1 overflow-y-auto p-4"></div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2" aria-live="polite"></div>
+
+    <script>
+        // ============ State ============
+        const state = {
+            currentTab: 'chat',
+            isLoading: false,
+            abortController: null,
+            settings: {}
+        };
+
+        // ============ DOM Elements ============
+        const els = {
+            sidebar: document.getElementById('sidebar'),
+            sidebarOverlay: document.getElementById('sidebar-overlay'),
+            sidebarOpen: document.getElementById('sidebar-open'),
+            sidebarClose: document.getElementById('sidebar-close'),
+            tabBtns: document.querySelectorAll('.tab-btn'),
+            tabPanels: document.querySelectorAll('.tab-panel'),
+            messages: document.getElementById('messages'),
+            messageInput: document.getElementById('message-input'),
+            sendBtn: document.getElementById('send-btn'),
+            typingIndicator: document.getElementById('typing-indicator'),
+            filterLanguage: document.getElementById('filter-language'),
+            filterType: document.getElementById('filter-type'),
+            topK: document.getElementById('top-k'),
+            suggestionBtns: document.querySelectorAll('.suggestion-btn'),
+            indexPath: document.getElementById('index-path'),
+            indexBtn: document.getElementById('index-btn'),
+            forceReindex: document.getElementById('force-reindex'),
+            indexProgress: document.getElementById('index-progress'),
+            progressBar: document.getElementById('progress-bar'),
+            progressText: document.getElementById('progress-text'),
+            progressDetail: document.getElementById('progress-detail'),
+            indexResult: document.getElementById('index-result'),
+            resultIcon: document.getElementById('result-icon'),
+            resultTitle: document.getElementById('result-title'),
+            resultMessage: document.getElementById('result-message'),
+            sampleRepoBtns: document.querySelectorAll('.sample-repo-btn'),
+            sourcesModal: document.getElementById('sources-modal'),
+            sourcesOverlay: document.getElementById('sources-overlay'),
+            sourcesClose: document.getElementById('sources-close'),
+            sourcesContent: document.getElementById('sources-content'),
+            toastContainer: document.getElementById('toast-container'),
+            statChunks: document.getElementById('stat-chunks'),
+            statDim: document.getElementById('stat-dim'),
+            statModel: document.getElementById('stat-model'),
+            statStatus: document.getElementById('stat-status'),
+            statusDot: document.getElementById('status-dot'),
+            // Settings
+            useNpu: document.getElementById('use-npu'),
+            npuProviderGroup: document.getElementById('npu-provider-group'),
+            npuProvider: document.getElementById('npu-provider'),
+            temperature: document.getElementById('temperature'),
+            tempValue: document.getElementById('temp-value'),
+            topP: document.getElementById('top-p'),
+            toppValue: document.getElementById('topp-value'),
+            saveSettings: document.getElementById('save-settings'),
+            modelPath: document.getElementById('model-path'),
+            maxTokens: document.getElementById('max-tokens'),
+            ragTopK: document.getElementById('rag-top-k'),
+            chunkSize: document.getElementById('chunk-size'),
+            chunkOverlap: document.getElementById('chunk-overlap'),
+        };
+
+        // ============ Utility Functions ============
+        function showToast(message, type = 'info') {
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-[var(--accent)]',
+                success: 'bg-[var(--success)]',
+                warning: 'bg-[var(--warning)]',
+                error: 'bg-[var(--error)]'
+            };
+            toast.className = `px-4 py-3 rounded-lg shadow-lg ${colors[type]} text-white text-sm animate-slide-in flex items-center gap-2`;
+            toast.innerHTML = `
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    ${type === 'error' ? '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>' : ''}
+                    ${type === 'success' ? '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>' : ''}
+                    ${type === 'warning' ? '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>' : ''}
+                    ${type === 'info' ? '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>' : ''}
+                </svg>
+            `;
+            const text = document.createElement('span');
+            text.textContent = message;
+            toast.appendChild(text);
+            els.toastContainer.appendChild(toast);
+            setTimeout(() => toast.remove(), 5000);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Minimal markdown renderer. Everything is HTML-escaped first, so model output
+        // (which can echo indexed code) can never inject markup or scripts.
+        function renderInline(escaped) {
+            return escaped
+                .replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)]">$1</code>')
+                .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
+        }
+
+        function renderProse(escaped) {
+            const out = [];
+            let inList = false;
+            for (const line of escaped.split('\n')) {
+                let m = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)$/);
+                if (m) {
+                    if (!inList) { out.push('<ul class="list-disc list-inside space-y-1 my-2">'); inList = true; }
+                    out.push(`<li>${renderInline(m[1])}</li>`);
+                    continue;
+                }
+                if (inList) { out.push('</ul>'); inList = false; }
+                m = line.match(/^(#{1,3}) (.*)$/);
+                if (m) {
+                    const level = m[1].length;
+                    const cls = { 1: 'text-2xl font-medium mt-6 mb-3', 2: 'text-xl font-medium mt-6 mb-3', 3: 'text-lg font-medium mt-4 mb-2' }[level];
+                    out.push(`<h${level} class="${cls}">${renderInline(m[2])}</h${level}>`);
+                    continue;
+                }
+                out.push(renderInline(line) + '<br>');
+            }
+            if (inList) out.push('</ul>');
+            return out.join('');
+        }
+
+        function renderMarkdown(text) {
+            // Split on code fences: even parts are prose, odd parts are code blocks.
+            return String(text ?? '').split('```').map((part, i) => {
+                if (i % 2 === 0) return renderProse(escapeHtml(part));
+                const nl = part.indexOf('\n');
+                const lang = (nl >= 0 ? part.slice(0, nl) : '').trim().replace(/[^\w-]/g, '');
+                const code = nl >= 0 ? part.slice(nl + 1) : part;
+                return `<pre class="p-4 rounded-lg overflow-x-auto"><code class="language-${lang}">${escapeHtml(code)}</code></pre>`;
+            }).join('');
+        }
+
+        function scrollToBottom() {
+            els.messages.scrollTop = els.messages.scrollHeight;
+        }
+
+        // ============ Sidebar ============
+        function toggleSidebar(open) {
+            els.sidebar.classList.toggle('open', open);
+            els.sidebarOverlay.classList.toggle('open', open);
+            els.sidebarOverlay.setAttribute('aria-hidden', !open);
+        }
+
+        els.sidebarOpen?.addEventListener('click', () => toggleSidebar(true));
+        els.sidebarClose?.addEventListener('click', () => toggleSidebar(false));
+        els.sidebarOverlay?.addEventListener('click', () => toggleSidebar(false));
+
+        // ============ Tabs ============
+        function switchTab(tab) {
+            state.currentTab = tab;
+            els.tabBtns.forEach(btn => {
+                const active = btn.dataset.tab === tab;
+                btn.classList.toggle('bg-[var(--bg-tertiary)]', active);
+                btn.setAttribute('aria-current', active ? 'page' : 'false');
+            });
+            els.tabPanels.forEach(panel => {
+                panel.classList.toggle('hidden', panel.id !== `tab-${tab}`);
+            });
+            toggleSidebar(false);
+        }
+
+        els.tabBtns.forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+        // ============ API Calls ============
+        async function api(path, options = {}) {
+            const res = await fetch(path, {
+                headers: { 'Content-Type': 'application/json', ...options.headers },
+                ...options
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({ detail: res.statusText }));
+                throw new Error(err.detail || `HTTP ${res.status}`);
+            }
+            return res.json();
+        }
+
+        async function apiStream(path, body, onChunk) {
+            const res = await fetch(path, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({ detail: res.statusText }));
+                throw new Error(err.detail || `HTTP ${res.status}`);
+            }
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                const text = decoder.decode(value, { stream: true });
+                if (text) onChunk(text);
+            }
+        }
+
+        // ============ Chat ============
+        function addMessage(role, content, sources = null, isStreaming = false) {
+            const welcomeMsg = els.messages.querySelector('.text-center');
+            if (welcomeMsg) welcomeMsg.remove();
+
+            const div = document.createElement('div');
+            div.className = `message flex gap-3 ${role === 'user' ? 'flex-row-reverse' : ''}`;
+            div.innerHTML = `
+                <div class="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${role === 'user' ? 'bg-[var(--accent)]' : 'bg-[var(--accent)]'}">
+                    ${role === 'user' ?
+                        '<svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>' :
+                        '<svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>'
+                    }
+                </div>
+                <div class="max-w-3xl ${role === 'user' ? 'text-right' : ''}">
+                    <div class="${role === 'user' ? 'bg-[var(--accent)] text-white' : 'bg-[var(--bg-tertiary)]'} rounded-2xl ${role === 'user' ? 'rounded-tr-sm' : 'rounded-tl-sm'} px-4 py-3">
+                        <div class="prose prose-sm max-w-none ${role === 'user' ? 'prose-invert' : ''}">${isStreaming ? content : renderMarkdown(content)}</div>
+                        ${sources ? `
+                            <button class="sources-btn mt-2 text-xs text-[var(--accent)] hover:underline flex items-center gap-1">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                </svg>
+                                View Sources (${sources.length})
+                            </button>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+            els.messages.appendChild(div);
+            scrollToBottom();
+
+            if (sources) {
+                div.querySelector('.sources-btn').addEventListener('click', () => showSources(sources));
+            }
+            return div.querySelector('.prose');
+        }
+
+        function updateMessage(element, content) {
+            element.innerHTML = renderMarkdown(content);
+            scrollToBottom();
+        }
+
+        function showTyping(show) {
+            els.typingIndicator.classList.toggle('hidden', !show);
+            if (show) scrollToBottom();
+        }
+
+        async function sendMessage(question) {
+            if (state.isLoading) return;
+            state.isLoading = true;
+            els.sendBtn.disabled = true;
+            els.messageInput.disabled = true;
+
+            addMessage('user', question);
+            showTyping(true);
+
+            const filter = {};
+            if (els.filterLanguage.value) filter.language = els.filterLanguage.value;
+            if (els.filterType.value) filter.chunk_type = els.filterType.value;
+
+            try {
+                let fullResponse = '';
+                const msgElement = addMessage('assistant', '', null, true);
+
+                await apiStream('/query', {
+                    question,
+                    top_k: parseInt(els.topK.value),
+                    filter_dict: Object.keys(filter).length ? filter : null,
+                    stream: true,
+                    ...generationSettings()
+                }, (chunk) => {
+                    fullResponse += chunk;
+                    updateMessage(msgElement, fullResponse);
+                });
+
+                // Fetch sources after streaming
+                const queryRes = await api('/retrieve', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        question,
+                        top_k: parseInt(els.topK.value),
+                        filter_dict: Object.keys(filter).length ? filter : null
+                    })
+                });
+
+                if (queryRes.sources?.length) {
+                    // Re-render with sources button
+                    const msgDiv = msgElement.closest('.message');
+                    msgDiv.querySelector('.prose').outerHTML = `
+                        <div class="prose prose-sm max-w-none">${renderMarkdown(fullResponse)}</div>
+                        <button class="sources-btn mt-2 text-xs text-[var(--accent)] hover:underline flex items-center gap-1">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                            View Sources (${queryRes.sources.length})
+                        </button>
+                    `;
+                    msgDiv.querySelector('.sources-btn').addEventListener('click', () => showSources(queryRes.sources));
+                }
+            } catch (err) {
+                showToast(err.message, 'error');
+                addMessage('assistant', `Error: ${err.message}`);
+            } finally {
+                state.isLoading = false;
+                els.sendBtn.disabled = false;
+                els.messageInput.disabled = false;
+                els.messageInput.focus();
+                showTyping(false);
+            }
+        }
+
+        els.sendBtn.addEventListener('click', () => {
+            const text = els.messageInput.value.trim();
+            if (text) {
+                els.messageInput.value = '';
+                els.messageInput.style.height = 'auto';
+                sendMessage(text);
+            }
+        });
+
+        els.messageInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                const text = els.messageInput.value.trim();
+                if (text) {
+                    els.messageInput.value = '';
+                    els.messageInput.style.height = 'auto';
+                    sendMessage(text);
+                }
+            }
+        });
+
+        // Auto-resize textarea
+        els.messageInput.addEventListener('input', () => {
+            els.messageInput.style.height = 'auto';
+            els.messageInput.style.height = Math.min(els.messageInput.scrollHeight, 200) + 'px';
+        });
+
+        // Suggestion buttons
+        els.suggestionBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                sendMessage(btn.dataset.suggestion);
+            });
+        });
+
+        // ============ Sources Modal ============
+        function showSources(sources) {
+            els.sourcesContent.innerHTML = sources.map((src, i) => `
+                <div class="source-card p-4 rounded-lg border border-[var(--border)] mb-3">
+                    <div class="flex items-start gap-3">
+                        <span class="font-mono text-xs text-[var(--text-muted)] mt-1">#${i + 1}</span>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex flex-wrap gap-2 mb-2">
+                                <span class="px-2 py-0.5 rounded text-xs bg-[var(--accent)]/20 text-[var(--accent)]">${escapeHtml(src.metadata?.chunk_type || 'unknown')}</span>
+                                <span class="px-2 py-0.5 rounded text-xs bg-[var(--bg-tertiary)] text-[var(--text-muted)]">${escapeHtml(src.metadata?.language || 'unknown')}</span>
+                            </div>
+                            <div class="font-mono text-sm mb-1">${escapeHtml(src.metadata?.file_path || 'unknown')}</div>
+                            <div class="font-medium text-[var(--accent)]">${escapeHtml(src.metadata?.name || 'unknown')}</div>
+                            ${src.metadata?.signature ? `<div class="font-mono text-xs text-[var(--text-muted)] mt-1">${escapeHtml(src.metadata.signature)}</div>` : ''}
+                            <details class="mt-3 group">
+                                <summary class="text-xs text-[var(--text-muted)] cursor-pointer flex items-center gap-1">
+                                    Show code
+                                    <svg class="w-3 h-3 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                                    </svg>
+                                </summary>
+                                <pre class="mt-2 p-3 bg-[var(--bg)] rounded border border-[var(--border)] overflow-x-auto text-xs"><code>${escapeHtml(src.content)}</code></pre>
+                            </details>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            els.sourcesModal.classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function hideSources() {
+            els.sourcesModal.classList.add('hidden');
+            document.body.style.overflow = '';
+        }
+
+        els.sourcesClose.addEventListener('click', hideSources);
+        els.sourcesOverlay.addEventListener('click', hideSources);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !els.sourcesModal.classList.contains('hidden')) hideSources();
+        });
+
+        // ============ Index ============
+        async function startIndexing(path, force) {
+            els.indexBtn.disabled = true;
+            els.indexBtn.innerHTML = `
+                <svg class="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+                <span>Indexing...</span>
+            `;
+            els.indexProgress.classList.remove('hidden');
+            els.indexResult.classList.add('hidden');
+            els.progressBar.style.width = '100%';
+            els.progressBar.classList.add('animate-pulse');
+            els.progressText.textContent = 'Working…';
+            els.progressDetail.textContent = 'Parsing, embedding and storing chunks. Large repositories can take a few minutes.';
+
+            try {
+                const res = await api('/index', {
+                    method: 'POST',
+                    body: JSON.stringify({ directory: path, force_reindex: force })
+                });
+
+                els.progressText.textContent = 'Done';
+                els.progressDetail.textContent = `Indexed ${res.indexed_chunks} chunks`;
+
+                showResult(true, 'Indexing Complete', `Successfully indexed ${res.indexed_chunks} chunks from ${res.directory}`);
+                await loadStats();
+            } catch (err) {
+                els.progressText.textContent = 'Failed';
+                showResult(false, 'Indexing Failed', err.message);
+            } finally {
+                els.progressBar.classList.remove('animate-pulse');
+                els.indexBtn.disabled = false;
+                els.indexBtn.innerHTML = `
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+                    </svg>
+                    <span>Start Indexing</span>
+                `;
+            }
+        }
+
+        function showResult(success, title, message) {
+            els.indexResult.classList.remove('hidden');
+            els.indexResult.className = `p-4 rounded-lg border ${success ? 'border-[var(--success)] bg-[var(--success)]/10' : 'border-[var(--error)] bg-[var(--error)]/10'}`;
+            els.resultIcon.innerHTML = success ?
+                '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>' :
+                '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>';
+            els.resultIcon.className = `w-5 h-5 ${success ? 'text-[var(--success)]' : 'text-[var(--error)]'}`;
+            els.resultTitle.textContent = title;
+            els.resultMessage.textContent = message;
+        }
+
+        els.indexBtn.addEventListener('click', () => {
+            const path = els.indexPath.value.trim();
+            if (!path) {
+                showToast('Please enter a codebase path', 'warning');
+                return;
+            }
+            startIndexing(path, els.forceReindex.checked);
+        });
+
+        // Sample repo buttons
+        els.sampleRepoBtns.forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const repo = btn.dataset.repo;
+                btn.disabled = true;
+                showToast(`Cloning ${repo}... (needs git and internet)`, 'info');
+                try {
+                    const res = await api('/samples/clone', {
+                        method: 'POST',
+                        body: JSON.stringify({ name: repo })
+                    });
+                    els.indexPath.value = res.path;
+                    showToast(`${repo} is ready. Click "Start Indexing" to index it.`, 'success');
+                } catch (err) {
+                    showToast(`Clone failed: ${err.message}`, 'error');
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+        });
+
+        // ============ Stats ============
+        async function loadStats() {
+            try {
+                const stats = await api('/stats');
+                els.statChunks.textContent = stats.indexed_chunks.toLocaleString();
+                els.statDim.textContent = stats.embedding_dimension;
+                els.statModel.textContent = stats.model_loaded ? 'Loaded' : 'Not Loaded';
+                els.statStatus.textContent = stats.model_loaded ? 'Ready' : 'Model Not Loaded';
+                els.statusDot.className = 'status-dot ' + (stats.model_loaded ? 'connected' : 'connecting');
+            } catch (err) {
+                els.statStatus.textContent = 'Error';
+                els.statusDot.className = 'status-dot';
+                els.statusDot.style.background = 'var(--error)';
+            }
+        }
+
+        // ============ Settings ============
+        els.temperature.addEventListener('input', () => {
+            els.tempValue.textContent = parseFloat(els.temperature.value).toFixed(1);
+        });
+
+        els.topP.addEventListener('input', () => {
+            els.toppValue.textContent = parseFloat(els.topP.value).toFixed(2);
+        });
+
+        els.useNpu.addEventListener('change', () => {
+            els.npuProviderGroup.classList.toggle('hidden', !els.useNpu.checked);
+        });
+
+        // Settings the browser can apply per request.
+        const SETTINGS_KEY = 'autodoc-settings';
+
+        function readSettingsForm() {
+            return {
+                max_tokens: parseInt(els.maxTokens.value) || null,
+                temperature: parseFloat(els.temperature.value),
+                top_p: parseFloat(els.topP.value),
+                rag_top_k: parseInt(els.ragTopK.value) || 5,
+            };
+        }
+
+        function applySettingsToForm(settings) {
+            if (settings.max_tokens != null) els.maxTokens.value = settings.max_tokens;
+            if (settings.temperature != null) els.temperature.value = settings.temperature;
+            if (settings.top_p != null) els.topP.value = settings.top_p;
+            if (settings.rag_top_k != null) els.ragTopK.value = settings.rag_top_k;
+            els.tempValue.textContent = parseFloat(els.temperature.value).toFixed(1);
+            els.toppValue.textContent = parseFloat(els.topP.value).toFixed(2);
+            setChatTopK(parseInt(els.ragTopK.value));
+        }
+
+        function setChatTopK(k) {
+            if (!k) return;
+            const value = String(Math.min(Math.max(k, 1), 50));
+            if (![...els.topK.options].some(o => o.value === value)) {
+                els.topK.add(new Option(`Top ${value}`, value));
+            }
+            els.topK.value = value;
+        }
+
+        function generationSettings() {
+            const s = state.settings;
+            const out = {};
+            if (s.max_tokens) out.max_tokens = s.max_tokens;
+            if (s.temperature != null && !Number.isNaN(s.temperature)) out.temperature = s.temperature;
+            if (s.top_p && !Number.isNaN(s.top_p)) out.top_p = s.top_p;
+            return out;
+        }
+
+        els.saveSettings.addEventListener('click', () => {
+            state.settings = readSettingsForm();
+            localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+            setChatTopK(state.settings.rag_top_k);
+            showToast('Settings saved. They apply to your next question.', 'success');
+        });
+
+        async function loadServerConfig() {
+            try {
+                const cfg = await api('/config');
+                els.modelPath.value = cfg.model_path;
+                els.chunkSize.value = cfg.rag_chunk_size;
+                els.chunkOverlap.value = cfg.rag_chunk_overlap;
+                els.useNpu.checked = cfg.use_npu;
+                els.npuProvider.value = cfg.npu_provider;
+                els.npuProviderGroup.classList.toggle('hidden', !cfg.use_npu);
+                return {
+                    max_tokens: cfg.model_max_tokens,
+                    temperature: cfg.model_temperature,
+                    top_p: cfg.model_top_p,
+                    rag_top_k: cfg.rag_top_k,
+                };
+            } catch (err) {
+                return {};
+            }
+        }
+
+        // ============ Init ============
+        async function init() {
+            // Server-side settings are read-only here; they come from .env.
+            [els.modelPath, els.chunkSize, els.chunkOverlap, els.useNpu, els.npuProvider].forEach(el => {
+                el.disabled = true;
+                el.title = 'Set in the server .env file';
+            });
+            const defaults = await loadServerConfig();
+            let saved = {};
+            try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); } catch (e) { saved = {}; }
+            state.settings = { ...defaults, ...saved };
+            applySettingsToForm(state.settings);
+            await loadStats();
+        }
+
+        init();
+    </script>
+    <style>
+        @keyframes slide-in {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .animate-slide-in { animation: slide-in 0.3s ease-out; }
+    </style>
+</body>
+</html>

@@ -1,0 +1,247 @@
+{
+  "name": "autodoc-vscode",
+  "displayName": "AutoDoc: Ask Your Codebase",
+  "description": "Chat with your codebase using a local, private RAG pipeline (tree-sitter + ChromaDB + LLaMA on ONNX Runtime). No code leaves your machine.",
+  "version": "0.1.1",
+  "publisher": "autodoc-local",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "rag",
+    "documentation",
+    "code search",
+    "llama",
+    "onnx",
+    "offline",
+    "local llm"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "autodoc",
+          "title": "AutoDoc",
+          "icon": "media/sidebar.svg"
+        }
+      ]
+    },
+    "views": {
+      "autodoc": [
+        {
+          "type": "webview",
+          "id": "autodoc.chat",
+          "name": "Chat"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "autodoc.ask",
+        "title": "Ask a Question",
+        "category": "AutoDoc",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "autodoc.explainSelection",
+        "title": "Explain Selection",
+        "category": "AutoDoc"
+      },
+      {
+        "command": "autodoc.indexWorkspace",
+        "title": "Index Workspace",
+        "category": "AutoDoc",
+        "icon": "$(database)"
+      },
+      {
+        "command": "autodoc.reindexWorkspace",
+        "title": "Re-index Workspace (Clear Existing Data)",
+        "category": "AutoDoc"
+      },
+      {
+        "command": "autodoc.startServer",
+        "title": "Start Server",
+        "category": "AutoDoc"
+      },
+      {
+        "command": "autodoc.stopServer",
+        "title": "Stop Server",
+        "category": "AutoDoc"
+      },
+      {
+        "command": "autodoc.clearChat",
+        "title": "Clear Chat",
+        "category": "AutoDoc",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "autodoc.showMenu",
+        "title": "Show Menu",
+        "category": "AutoDoc"
+      },
+      {
+        "command": "autodoc.showLog",
+        "title": "Show Server Log",
+        "category": "AutoDoc"
+      },
+      {
+        "command": "autodoc.openSettings",
+        "title": "Open Settings",
+        "category": "AutoDoc"
+      },
+      {
+        "command": "autodoc.explainFile",
+        "title": "Explain Current File",
+        "category": "AutoDoc",
+        "icon": "$(book)"
+      },
+      {
+        "command": "autodoc.chooseServerDirectory",
+        "title": "Choose AutoDoc Folder\u2026",
+        "category": "AutoDoc"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "autodoc.explainSelection",
+          "when": "editorHasSelection",
+          "group": "navigation@90"
+        },
+        {
+          "command": "autodoc.explainFile",
+          "when": "!editorHasSelection && resourceScheme == file",
+          "group": "navigation@90"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "autodoc.indexWorkspace",
+          "when": "view == autodoc.chat",
+          "group": "navigation@1"
+        },
+        {
+          "command": "autodoc.clearChat",
+          "when": "view == autodoc.chat",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "autodoc.showMenu",
+          "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "autodoc.explainFile",
+          "when": "resourceScheme == file",
+          "group": "navigation@90"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "autodoc.explainFile",
+          "when": "!explorerResourceIsFolder",
+          "group": "navigation@90"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "autodoc.explainSelection",
+        "key": "ctrl+alt+e",
+        "mac": "cmd+alt+e",
+        "when": "editorHasSelection"
+      }
+    ],
+    "configuration": {
+      "title": "AutoDoc",
+      "properties": {
+        "autodoc.serverUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8000",
+          "description": "URL of the AutoDoc API server."
+        },
+        "autodoc.serverDirectory": {
+          "type": "string",
+          "default": "",
+          "description": "Folder of your AutoDoc install (the one holding .env, models/ and data/). The server is started from here. If it contains .venv, its autodoc command is used automatically."
+        },
+        "autodoc.serverCommand": {
+          "type": "string",
+          "default": "",
+          "description": "Command that runs the AutoDoc CLI, e.g. C:/autodoc/.venv/Scripts/autodoc.exe. Leave empty to use serverDirectory/.venv or 'autodoc' on PATH."
+        },
+        "autodoc.autoStartServer": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start the AutoDoc server automatically when it isn't running."
+        },
+        "autodoc.topK": {
+          "type": "number",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Number of code chunks retrieved for each question."
+        },
+        "autodoc.maxTokens": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 8192,
+          "description": "Maximum answer length in tokens (0 = server default). Lower is faster."
+        },
+        "autodoc.temperature": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null,
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Sampling temperature (null = server default, 0 = deterministic)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node ./test/client.test.js",
+    "package": "vsce package",
+    "vscode:prepublish": "npm run compile",
+    "test:smoke": "npm run compile && node ./test/smoke/run.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^3.2.0",
+    "typescript": "^5.6.0"
+  },
+  "keybindings": [
+    {
+      "command": "autodoc.explainSelection",
+      "key": "ctrl+alt+e",
+      "mac": "cmd+alt+e",
+      "when": "editorTextFocus"
+    }
+  ],
+  "preview": true,
+  "galleryBanner": {
+    "color": "#1e3a8a",
+    "theme": "dark"
+  },
+  "qna": false
+}

@@ -1,0 +1,73 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autodoc"
+version = "0.1.0"
+description = "Generative AI Documentation Assistant with RAG and ONNX acceleration"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.109.0",
+    "uvicorn[standard]>=0.27.0",
+    "pydantic>=2.5.0",
+    "pydantic-settings>=2.1.0",
+    "onnxruntime>=1.17.0",
+    "onnxruntime-genai>=0.3.0",
+    "sentence-transformers>=2.5.0",
+    "chromadb>=0.4.22",
+    "typer>=0.9.0",
+    "numpy>=1.26.0",
+    "tree-sitter>=0.23.0",
+    "tree-sitter-language-pack>=0.7.0",
+    "tiktoken>=0.6.0",
+    "python-multipart>=0.0.6",
+    "httpx>=0.26.0",
+    "rich>=13.7.0",
+    "loguru>=0.7.2",
+    "jinja2>=3.1.0",
+]
+
+[project.scripts]
+autodoc = "autodoc.cli.main:app"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=4.1.0",
+    "ruff>=0.1.0",
+    "mypy>=1.8.0",
+    "pre-commit>=3.6.0",
+]
+# DirectML build of ONNX Runtime GenAI (any DirectX 12 GPU/NPU on Windows).
+# It replaces the CPU packages: see README "NPU / GPU Acceleration" for the install steps.
+# AMD VitisAI and Qualcomm QNN builds come from the vendors' SDKs, not PyPI.
+npu = [
+    "onnxruntime-genai-directml>=0.5.0; sys_platform == 'win32'",
+]
+
+[tool.setuptools.packages.find]
+include = ["autodoc*"]
+
+[tool.setuptools.package-data]
+autodoc = ["api/templates/*.html", "api/static/*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+lint.select = ["E", "F", "I", "UP", "B", "C4", "SIM", "T20", "ARG", "PTH", "ERA", "PD", "PGH", "PL", "TRY", "NPY", "RSE", "RET", "FLY", "TID", "LOG", "PTH", "AIR", "PERF", "FURB", "ISORT"]
+format.quote-style = "double"
+
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+strict_optional = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
